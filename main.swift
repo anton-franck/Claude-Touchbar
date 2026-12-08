@@ -543,6 +543,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
 
     func applicationDidFinishLaunching(_ n: Notification) {
         try? FileManager.default.createDirectory(at: sessionsDir, withIntermediateDirectories: true)
+        Setup.installScripts()
+        if !Setup.connected { DispatchQueue.main.async { [weak self] in self?.openSettings() } }
         for old in ["hook.json", "status.json", "state"] { try? FileManager.default.removeItem(at: dir.appendingPathComponent(old)) }
         loadGlobalButtons()
         if !trusted {   // nur einmal beim Start fragen
@@ -1493,7 +1495,60 @@ final class CommandStore: ObservableObject {
     }
 }
 
+// MARK: - Einrichtung (Skripte aus dem App-Bundle, Hooks in ~/.claude/settings.json)
+
+enum Setup {
+    static let settingsFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
+    static let events = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionStart", "SessionEnd"]
+    static let hookCommand = "\"$HOME/.claude/touchbar/hook.sh\""
+    static let statusCommand = "\"$HOME/.claude/touchbar/statusline.sh\""
+
+    /// Kopiert hook.sh und statusline.sh aus dem Bundle nach ~/.claude/touchbar.
+    static func installScripts() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for name in ["hook.sh", "statusline.sh"] {
+            guard let src = Bundle.main.url(forResource: name, withExtension: nil),
+                  let data = try? Data(contentsOf: src) else { continue }
+            let dst = dir.appendingPathComponent(name)
+            if (try? Data(contentsOf: dst)) != data { try? data.write(to: dst) }
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dst.path)
+        }
+    }
+
+    static var connected: Bool {
+        guard let s = try? String(contentsOf: settingsFile, encoding: .utf8) else { return false }
+        return s.contains("touchbar/hook.sh") && s.contains("touchbar/statusline.sh")
+    }
+
+    /// Trägt Hooks und Statuszeile ein, behält alles andere. Legt vorher eine Sicherung an.
+    static func connect() -> Bool {
+        let fm = FileManager.default
+        var root: [String: Any] = [:]
+        if let data = try? Data(contentsOf: settingsFile) {
+            guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+            root = obj
+            try? fm.removeItem(at: settingsFile.appendingPathExtension("bak-claudetouch"))
+            try? fm.copyItem(at: settingsFile, to: settingsFile.appendingPathExtension("bak-claudetouch"))
+        }
+        var hooks = root["hooks"] as? [String: Any] ?? [:]
+        for ev in events {
+            var list = hooks[ev] as? [[String: Any]] ?? []
+            let has = list.contains { (($0["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String)?.contains("touchbar/hook.sh") == true } }
+            if !has { list.append(["hooks": [["type": "command", "command": hookCommand]]]) }
+            hooks[ev] = list
+        }
+        root["hooks"] = hooks
+        root["statusLine"] = ["type": "command", "command": statusCommand]
+        guard let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return false }
+        try? fm.createDirectory(at: settingsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return (try? out.write(to: settingsFile)) != nil
+    }
+}
+
 final class SettingsModel: ObservableObject {
+    @Published var connected = Setup.connected
+    @Published var connectFailed = false
     let global = CommandStore(url: buttonsFile)
     let project = CommandStore(url: nil)
     let projects: () -> [String]
@@ -1536,6 +1591,24 @@ struct GeneralTab: View {
 
     var body: some View {
         Form {
+            Section("Claude Code") {
+                LabeledContent("Verbindung") {
+                    if model.connected {
+                        Label("Verbunden", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Button("Mit Claude Code verbinden") {
+                            model.connectFailed = !Setup.connect()
+                            model.connected = Setup.connected
+                        }
+                    }
+                }
+                if !model.connected {
+                    Text(model.connectFailed
+                         ? "~/.claude/settings.json ließ sich nicht lesen oder schreiben. Trag die Hooks von Hand ein (siehe README)."
+                         : "Trägt Hooks und Statuszeile in ~/.claude/settings.json ein. Eine vorhandene Statuszeile wird ersetzt, eine Sicherung liegt daneben. Laufende Sitzungen neu starten.")
+                        .font(.callout).foregroundStyle(model.connectFailed ? .red : .secondary)
+                }
+            }
             Section("Touch Bar") {
                 Toggle("Nur einblenden, wenn ein Terminal vorne ist", isOn: $onlyInTerminal)
                 Text("Wisch über die Leiste, um sie auf die Mini-Leiste zu verkleinern. Ein Tipp auf den Claude-Knopf holt sie zurück.")
@@ -1564,7 +1637,7 @@ struct GeneralTab: View {
         }
         .formStyle(.grouped)
         .onChange(of: onlyInTerminal) { _, _ in NotificationCenter.default.post(name: .ctPrefsChanged, object: nil) }
-        .onAppear { model.trusted = AXIsProcessTrusted() }
+        .onAppear { model.trusted = AXIsProcessTrusted(); model.connected = Setup.connected }
     }
 }
 

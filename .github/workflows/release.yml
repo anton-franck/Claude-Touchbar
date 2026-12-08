@@ -1,0 +1,19 @@
+name: Release
+
+# Ein Tag wie v1.0.0 pushen → GitHub baut die App und hängt ClaudeTouch.zip an das Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./release.sh "$GITHUB_REF_NAME"
+      - run: gh release create "$GITHUB_REF_NAME" dist/ClaudeTouch.zip --title "ClaudeTouch $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

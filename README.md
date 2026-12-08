@@ -1,6 +1,6 @@
 # ClaudeTouch
 
-Claude Code von der Touch Bar aus steuern. Eine kleine native macOS-App (Swift, AppKit) für MacBooks mit Touch Bar.
+Claude Code von der Touch Bar aus steuern. Eine kleine native macOS-App (Swift, AppKit) für MacBooks mit Touch Bar. Getestet auf einem MacBook Pro 13" M1.
 
 ## Was sie kann
 
@@ -13,14 +13,19 @@ Claude Code von der Touch Bar aus steuern. Eine kleine native macOS-App (Swift, 
 - **Eigene Befehle** global und pro Projekt, bearbeitbar im Einstellungsfenster.
 - **Wischen** verkleinert die Leiste auf einen Claude-Knopf neben der normalen Control Strip. Antippen holt sie zurück.
 
-## Voraussetzungen
+## Download
 
-- macOS mit Touch Bar (getestet auf MacBook Pro 13" M1)
-- Xcode Command Line Tools (`xcode-select --install`)
-- `jq` unter `/usr/bin/jq` (ab macOS 15 dabei)
-- Claude Code
+1. [`ClaudeTouch.zip` vom neuesten Release](https://github.com/anton-franck/Claude-Touchbar/releases/latest) laden, entpacken und `ClaudeTouch.app` nach „Programme“ ziehen.
+2. Öffnen. Die App ist nicht von Apple beglaubigt, deshalb blockt macOS den ersten Start. Dann unter Systemeinstellungen → Datenschutz & Sicherheit ganz unten auf „Dennoch öffnen“ klicken.
+3. Im Einstellungsfenster auf **Mit Claude Code verbinden** klicken. Das trägt Hooks und Statuszeile in `~/.claude/settings.json` ein (mit Sicherung) und legt die Skripte nach `~/.claude/touchbar/`.
+4. **Bedienungshilfen** erlauben, wenn macOS fragt. Die App braucht das, um Tasten ans Terminal zu schicken.
+5. Laufende Claude-Code-Sitzungen neu starten.
 
-## Installation
+Läuft ab macOS 14, auf Apple Silicon und Intel. Unter macOS 14 zusätzlich `brew install jq`.
+
+## Selbst bauen
+
+Braucht die Xcode Command Line Tools (`xcode-select --install`) und `jq` (ab macOS 15 dabei, unter macOS 14 `brew install jq`).
 
 ```sh
 git clone https://github.com/anton-franck/Claude-Touchbar.git
@@ -29,11 +34,15 @@ cd Claude-Touchbar
 open ~/Applications/ClaudeTouch.app
 ```
 
-`build.sh` baut die App nach `~/Applications/ClaudeTouch.app` und kopiert `hook.sh` und `statusline.sh` nach `~/.claude/touchbar/`.
+Beim ersten Start öffnen sich die Einstellungen, dort wie oben verbinden. Wer die Hooks lieber von Hand einträgt: Vorlage in [`examples/settings-snippet.json`](examples/settings-snippet.json).
 
-Danach die Hooks und die Statuszeile in `~/.claude/settings.json` eintragen. Die Vorlage liegt in [`examples/settings-snippet.json`](examples/settings-snippet.json). Hast du dort schon eigene Hooks, ergänze die Einträge, statt die Datei zu ersetzen.
+### Release veröffentlichen
 
-Beim ersten Start fragt macOS nach **Bedienungshilfen**. Die Freigabe braucht die App, um Tasten ans Terminal zu schicken.
+Ein Tag pushen, den Rest erledigt GitHub Actions (`.github/workflows/release.yml`): Es baut mit `release.sh` eine Universal-App und hängt `ClaudeTouch.zip` an ein neues Release.
+
+```sh
+git tag v1.0.0 && git push origin v1.0.0
+```
 
 ### Signatur
 
