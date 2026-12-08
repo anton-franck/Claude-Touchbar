@@ -110,6 +110,10 @@ func focusedWindow(of pid: pid_t) -> AXUIElement? {
     return (w as! AXUIElement)
 }
 
+/// Sprache: Deutsch, wenn die Systemsprache Deutsch ist, sonst Englisch.
+let isGerman = Locale.preferredLanguages.first?.hasPrefix("de") ?? false
+func L(_ de: String, _ en: String) -> String { isGerman ? de : en }
+
 // MARK: - Befehle (buttons.json global, .claude/touchbar.json pro Projekt)
 
 struct ButtonSpec: Codable {
@@ -123,9 +127,9 @@ struct ButtonSpec: Codable {
 }
 
 let defaultButtons: [ButtonSpec] = [
-    .init(title: "Weiter", symbol: "play.fill", text: "weiter\n"),
-    .init(title: "Kompakt", symbol: "arrow.down.right.and.arrow.up.left", text: "/compact\n"),
-    .init(title: "Neu", symbol: "square.and.pencil", text: "/clear\n"),
+    .init(title: L("Weiter", "Continue"), symbol: "play.fill", text: L("weiter\n", "continue\n")),
+    .init(title: L("Kompakt", "Compact"), symbol: "arrow.down.right.and.arrow.up.left", text: "/compact\n"),
+    .init(title: L("Neu", "New"), symbol: "square.and.pencil", text: "/clear\n"),
 ]
 
 func loadSpecs(_ url: URL) -> [ButtonSpec]? {
@@ -232,17 +236,17 @@ func modeLabel(_ m: String?) -> String {
     case "plan": "Plan"
     case "bypassPermissions": "Bypass"
     case "auto": "Auto"
-    case "dontAsk": "Ohne Fragen"
+    case "dontAsk": L("Ohne Fragen", "Don't ask")
     case "default": "Normal"
-    default: "Modus"
+    default: L("Modus", "Mode")
     }
 }
 
 func remaining(until d: Date) -> String {
     let m = max(0, Int(d.timeIntervalSinceNow / 60))
-    if m < 60 { return "noch \(m) min" }
-    if m < 1440 { return "noch \(m / 60) h \(m % 60 > 0 ? "\(m % 60) min" : "")".trimmingCharacters(in: .whitespaces) }
-    return "noch \(m / 1440) T \(m % 1440 / 60) h"
+    if m < 60 { return L("noch \(m) min", "\(m) min left") }
+    if m < 1440 { return L("noch \(m / 60) h \(m % 60 > 0 ? "\(m % 60) min" : "")", "\(m / 60) h \(m % 60 > 0 ? "\(m % 60) min" : "") left").trimmingCharacters(in: .whitespaces) }
+    return L("noch \(m / 1440) T \(m % 1440 / 60) h", "\(m / 1440) d \(m % 1440 / 60) h left")
 }
 
 /// Letzte Prompts aus ~/.claude/history.jsonl (nur das Ende der Datei lesen).
@@ -489,7 +493,7 @@ extension NSTouchBarItem.Identifier {
 enum BarView { case main, details, models, history }
 
 let models: [(alias: String, title: String)] = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
-let efforts: [(level: String, title: String)] = [("low", "Niedrig"), ("medium", "Mittel"), ("high", "Hoch"), ("max", "Max")]
+let efforts: [(level: String, title: String)] = [("low", L("Niedrig", "Low")), ("medium", L("Mittel", "Medium")), ("high", L("Hoch", "High")), ("max", "Max")]
 
 enum Pref {
     static var onlyInTerminal: Bool { UserDefaults.standard.object(forKey: "onlyInTerminal") as? Bool ?? true }
@@ -524,7 +528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
     let dots = NSStackView()
     let dot = NSView()
     let statusText = Marquee(width: 170)
-    let ctxGauge = Gauge("Kontext"), fiveGauge = Gauge("5h"), weekGauge = Gauge("Woche")
+    let ctxGauge = Gauge(L("Kontext", "Context")), fiveGauge = Gauge("5h"), weekGauge = Gauge(L("Woche", "Week"))
     let costLabel = label("", font: Look.digits(13))
     let detailText = label("", font: Look.text(12), color: Look.secondary)
     let scrubber = NSScrubber()
@@ -597,7 +601,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
         miniButton.action = #selector(openFromStrip)
         miniButton.imagePosition = .imageLeading
         miniButton.font = Look.digits(13)
-        miniButton.setAccessibilityLabel("Claude-Leiste öffnen")
+        miniButton.setAccessibilityLabel(L("Claude-Leiste öffnen", "Open Claude bar"))
 
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 4
@@ -804,7 +808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
         c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
             guard ok else { return }
             let n = UNMutableNotificationContent()
-            n.title = "Claude ist fertig · \(s.project)"
+            n.title = L("Claude ist fertig · \(s.project)", "Claude is done · \(s.project)")
             if let m = s.lastMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty {
                 n.body = String(m.prefix(180))
             }
@@ -933,12 +937,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
 
         let u = s?.usage
         let hm = DateFormatter(); hm.dateFormat = "HH:mm"
-        let wd = DateFormatter(); wd.locale = Locale(identifier: "de_DE"); wd.dateFormat = "EEEEEE"
-        ctxGauge.set(u?.ctxPct, caption: "Kontext")
+        let wd = DateFormatter(); wd.locale = Locale(identifier: isGerman ? "de_DE" : "en_US"); wd.dateFormat = "EEEEEE"
+        ctxGauge.set(u?.ctxPct, caption: L("Kontext", "Context"))
         // Reset nur unter dem Ring, wenn es knapp wird (ab 75 %), sonst in den Details
         let fiveCap = u?.fiveReset.flatMap { (u!.fiveH ?? 0) >= 75 ? "5h · \(remaining(until: $0))" : nil } ?? "5h"
-        let weekCap = u?.weekReset.flatMap { (u!.week ?? 0) >= 75 ? "Woche · \(remaining(until: $0))" : nil } ?? "Woche"
-        resetLine = [u?.fiveReset.map { "5h-Reset \(hm.string(from: $0))" }, u?.weekReset.map { "Woche \(wd.string(from: $0).replacingOccurrences(of: ".", with: ""))" }]
+        let weekCap = u?.weekReset.flatMap { (u!.week ?? 0) >= 75 ? L("Woche · \(remaining(until: $0))", "Week · \(remaining(until: $0))") : nil } ?? L("Woche", "Week")
+        resetLine = [u?.fiveReset.map { L("5h-Reset \(hm.string(from: $0))", "5h reset \(hm.string(from: $0))") }, u?.weekReset.map { L("Woche \(wd.string(from: $0).replacingOccurrences(of: ".", with: ""))", "Week \(wd.string(from: $0).replacingOccurrences(of: ".", with: ""))") }]
             .compactMap { $0 }.joined(separator: " · ")
         fiveGauge.set(u?.fiveH, caption: fiveCap)
         weekGauge.set(u?.week, caption: weekCap)
@@ -974,17 +978,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
         var color = phaseColor(s?.phase ?? .idle)
         var title: String, sub: String?, code: String?
         switch s?.phase {
-        case nil: (title, sub) = ("Keine Sitzung", "claude starten")
-        case .idle?: (title, sub) = ("Bereit", s!.project)
-        case .done?: (title, sub) = ("Fertig", s!.project)
-        case .question?: (title, sub) = ("Frage", s!.pendingText ?? s!.project)
-        case .waiting?: (title, sub, code) = ("Freigabe", s!.pendingTool, s!.pendingText)
+        case nil: (title, sub) = (L("Keine Sitzung", "No session"), L("claude starten", "start claude"))
+        case .idle?: (title, sub) = (L("Bereit", "Ready"), s!.project)
+        case .done?: (title, sub) = (L("Fertig", "Done"), s!.project)
+        case .question?: (title, sub) = (L("Frage", "Question"), s!.pendingText ?? s!.project)
+        case .waiting?: (title, sub, code) = (L("Freigabe", "Approval"), s!.pendingTool, s!.pendingText)
         case .working?:
             let t = Int(Date().timeIntervalSince(s!.workingSince ?? Date()))
-            (title, sub) = ("Arbeitet \(t / 60):\(String(format: "%02d", t % 60))", s!.project)
+            (title, sub) = (L("Arbeitet \(t / 60):\(String(format: "%02d", t % 60))", "Working \(t / 60):\(String(format: "%02d", t % 60))"), s!.project)
         }
         if s == nil { color = Look.idle }
-        if !trusted { (color, title, sub, code) = (Look.attention, "Zugriff fehlt", "hier tippen", nil) }
+        if !trusted { (color, title, sub, code) = (Look.attention, L("Zugriff fehlt", "Access missing"), L("hier tippen", "tap here"), nil) }
 
         let a = NSMutableAttributedString(string: title, attributes: [.font: Look.digits(13), .foregroundColor: Look.primary])
         if let sub, !sub.isEmpty { a.append(NSAttributedString(string: "  \(sub)", attributes: [.font: Look.text(12), .foregroundColor: Look.secondary])) }
@@ -1030,22 +1034,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
         let cur = current?.id
         for (b, s) in zip(dots.arrangedSubviews.compactMap { $0 as? NSButton }, all) {
             b.image = dotImage(phaseColor(s.phase), selected: s.id == cur)
-            b.setAccessibilityLabel("Sitzung \(s.project)")
+            b.setAccessibilityLabel(L("Sitzung \(s.project)", "Session \(s.project)"))
         }
     }
 
     func detailLine(_ s: Session?) -> NSAttributedString {
         guard let u = s?.usage else {
-            return NSAttributedString(string: "Noch keine Daten. Sie kommen mit der ersten Antwort von Claude.",
+            return NSAttributedString(string: L("Noch keine Daten. Sie kommen mit der ersten Antwort von Claude.", "No data yet. It arrives with Claude's first reply."),
                                       attributes: [.font: Look.text(12), .foregroundColor: Look.secondary])
         }
         func k(_ n: Int) -> String { n >= 1000 ? "\(n / 1000)k" : "\(n)" }
         var parts: [(String, String)] = []
         if let m = u.model { parts.append((m, s?.effort ?? u.effort ?? "")) }
         if let t = u.ctxTokens, let size = u.ctxSize { parts.append(("\(k(t)) / \(k(size))", "Tokens")) }
-        if let a = u.added, let r = u.removed { parts.append(("+\(a) −\(r)", "Zeilen")) }
-        if let c = u.cost { parts.append((String(format: "$%.2f", c), "Kosten")) }
-        if let w = u.cacheWarm { parts.append((w ? "warm" : "kalt", "Cache")) }
+        if let a = u.added, let r = u.removed { parts.append(("+\(a) −\(r)", L("Zeilen", "Lines"))) }
+        if let c = u.cost { parts.append((String(format: "$%.2f", c), L("Kosten", "Cost"))) }
+        if let w = u.cacheWarm { parts.append((w ? "warm" : L("kalt", "cold"), "Cache")) }
         if !resetLine.isEmpty { parts.append((resetLine, "")) }
         let out = NSMutableAttributedString()
         for (i, p) in parts.enumerated() {
@@ -1129,33 +1133,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
             swipeable(v)
             item.view = v
         case .detail: item.view = detailText
-        case .close: item.view = narrow(button("", "xmark", action: #selector(backToMain), a11y: "Schließen"))
-        case .models: item.view = button("Modell", "cpu", action: #selector(openModels))
-        case .settings: item.view = narrow(button("", "gearshape", action: #selector(openSettings), a11y: "Einstellungen"))
+        case .close: item.view = narrow(button("", "xmark", action: #selector(backToMain), a11y: L("Schließen", "Close")))
+        case .models: item.view = button(L("Modell", "Model"), "cpu", action: #selector(openModels))
+        case .settings: item.view = narrow(button("", "gearshape", action: #selector(openSettings), a11y: L("Einstellungen", "Settings")))
         case .mode:
             let b = button(modeLabel(current?.mode), "switch.2", action: #selector(tap(_:)), tag: 100)
             modeButton = b
             item.view = b
-        case .history: item.view = narrow(button("", "clock.arrow.circlepath", action: #selector(openHistory), a11y: "Verlauf"))
+        case .history: item.view = narrow(button("", "clock.arrow.circlepath", action: #selector(openHistory), a11y: L("Verlauf", "History")))
         case .mic:
-            let h = HoldButton(symbol: "mic.fill", a11y: "Gedrückt halten zum Sprechen")
+            let h = HoldButton(symbol: "mic.fill", a11y: L("Gedrückt halten zum Sprechen", "Hold to talk"))
             h.onBegin = { [weak self, weak h] in self?.startTalking(h) }
             h.onEnd = { [weak self, weak h] in self?.stopTalking(h) }
             item.view = h
-        case .rewind: item.view = narrow(button("", "arrow.uturn.backward", action: #selector(tap(_:)), tag: 9, a11y: "Zurückspulen"))
+        case .rewind: item.view = narrow(button("", "arrow.uturn.backward", action: #selector(tap(_:)), tag: 9, a11y: L("Zurückspulen", "Rewind")))
 
-        case .allow: item.view = button("Erlauben", "checkmark", tint: .black, bezel: Look.attention, action: #selector(tap(_:)), tag: 1)
-        case .always: item.view = button("Immer", "checkmark.circle", action: #selector(tap(_:)), tag: 2)
-        case .deny: item.view = button("Ablehnen", "xmark", action: #selector(tap(_:)), tag: 3)
-        case .up: item.view = narrow(button("", "chevron.up", action: #selector(tap(_:)), tag: 4, a11y: "Hoch"))
-        case .down: item.view = narrow(button("", "chevron.down", action: #selector(tap(_:)), tag: 5, a11y: "Runter"))
-        case .pick: item.view = button("Auswählen", "return", tint: .black, bezel: Look.attention, action: #selector(tap(_:)), tag: 6)
-        case .cancel: item.view = button("Abbrechen", "xmark", action: #selector(tap(_:)), tag: 7)
+        case .allow: item.view = button(L("Erlauben", "Allow"), "checkmark", tint: .black, bezel: Look.attention, action: #selector(tap(_:)), tag: 1)
+        case .always: item.view = button(L("Immer", "Always"), "checkmark.circle", action: #selector(tap(_:)), tag: 2)
+        case .deny: item.view = button(L("Ablehnen", "Deny"), "xmark", action: #selector(tap(_:)), tag: 3)
+        case .up: item.view = narrow(button("", "chevron.up", action: #selector(tap(_:)), tag: 4, a11y: L("Hoch", "Up")))
+        case .down: item.view = narrow(button("", "chevron.down", action: #selector(tap(_:)), tag: 5, a11y: L("Runter", "Down")))
+        case .pick: item.view = button(L("Auswählen", "Select"), "return", tint: .black, bezel: Look.attention, action: #selector(tap(_:)), tag: 6)
+        case .cancel: item.view = button(L("Abbrechen", "Cancel"), "xmark", action: #selector(tap(_:)), tag: 7)
         case .stop: item.view = button("Stop", "stop.fill", tint: Look.danger, action: #selector(tap(_:)), tag: 8)
 
         case .scrubber: item.view = scrubber
-        case .sendLine: item.view = button("Senden", "return", action: #selector(sendLine))
-        case .modelTitle: item.view = label("Modell", font: Look.text(12), color: Look.secondary)
+        case .sendLine: item.view = button(L("Senden", "Send"), "return", action: #selector(sendLine))
+        case .modelTitle: item.view = label(L("Modell", "Model"), font: Look.text(12), color: Look.secondary)
         case .effortTitle: item.view = label("Effort", font: Look.text(12), color: Look.secondary)
 
         default:
@@ -1354,12 +1358,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
 
     func scrubber(_ scrubber: NSScrubber, viewForItemAt index: Int) -> NSScrubberItemView {
         let v = scrubber.makeItem(withIdentifier: .init("p"), owner: nil) as! NSScrubberTextItemView
-        v.title = prompts.isEmpty ? "Noch keine Prompts hier" : String(prompts[index].replacingOccurrences(of: "\n", with: " ").prefix(80))
+        v.title = prompts.isEmpty ? L("Noch keine Prompts hier", "No prompts here yet") : String(prompts[index].replacingOccurrences(of: "\n", with: " ").prefix(80))
         return v
     }
 
     func scrubber(_ scrubber: NSScrubber, layout: NSScrubberFlowLayout, sizeForItemAt index: Int) -> NSSize {
-        let t = prompts.isEmpty ? "Noch keine Prompts hier" : String(prompts[index].prefix(80))
+        let t = prompts.isEmpty ? L("Noch keine Prompts hier", "No prompts here yet") : String(prompts[index].prefix(80))
         let w = (t as NSString).size(withAttributes: [.font: Look.text(13)]).width + 24
         return NSSize(width: min(max(w, 60), 280), height: 30)
     }
@@ -1376,12 +1380,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate,
         menuBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menuBarItem.button?.image = symbol("sparkle", "ClaudeTouch")
         let m = NSMenu()
-        m.addItem(withTitle: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        m.addItem(withTitle: L("Einstellungen…", "Settings…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         m.addItem(.separator())
-        m.addItem(withTitle: "Volle Leiste zeigen", action: #selector(openFromStrip), keyEquivalent: "").target = self
-        m.addItem(withTitle: "Mini-Leiste zeigen", action: #selector(hideBar), keyEquivalent: "").target = self
+        m.addItem(withTitle: L("Volle Leiste zeigen", "Show full bar"), action: #selector(openFromStrip), keyEquivalent: "").target = self
+        m.addItem(withTitle: L("Mini-Leiste zeigen", "Show mini bar"), action: #selector(hideBar), keyEquivalent: "").target = self
         m.addItem(.separator())
-        m.addItem(withTitle: "ClaudeTouch beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: L("ClaudeTouch beenden", "Quit ClaudeTouch"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menuBarItem.menu = m
     }
 
@@ -1434,7 +1438,7 @@ let symbolChoices = [
 ]
 
 let keyChoices: [(id: String, label: String)] = [
-    ("esc", "Esc"), ("return", "Enter"), ("tab", "Tab"), ("shift-tab", "⇧⇥ Modus"),
+    ("esc", "Esc"), ("return", "Enter"), ("tab", "Tab"), ("shift-tab", L("⇧⇥ Modus", "⇧⇥ Mode")),
     ("up", "↑"), ("down", "↓"), ("left", "←"), ("right", "→"),
     ("ctrl-c", "⌃C"), ("ctrl-o", "⌃O"), ("ctrl-r", "⌃R"), ("ctrl-b", "⌃B"), ("ctrl-u", "⌃U"), ("backspace", "⌫"),
 ]
@@ -1573,7 +1577,7 @@ struct SettingsView: View {
             GeneralTab(model: model)
                 .tabItem { Label("Allgemein", systemImage: "gearshape") }.tag(0)
             CommandList(store: model.global,
-                        hint: "Erscheinen auf der Leiste, wenn Claude fertig ist. Gelten in allen Projekten.")
+                        hint: L("Erscheinen auf der Leiste, wenn Claude fertig ist. Gelten in allen Projekten.", "Appear on the bar when Claude is done. Apply to all projects."))
                 .tabItem { Label("Befehle", systemImage: "square.grid.2x2") }.tag(1)
             ProjectTab(model: model)
                 .tabItem { Label("Projekt", systemImage: "folder") }.tag(2)
@@ -1592,11 +1596,11 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Section("Claude Code") {
-                LabeledContent("Verbindung") {
+                LabeledContent(L("Verbindung", "Connection")) {
                     if model.connected {
-                        Label("Verbunden", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label(L("Verbunden", "Connected"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("Mit Claude Code verbinden") {
+                        Button(L("Mit Claude Code verbinden", "Connect to Claude Code")) {
                             model.connectFailed = !Setup.connect()
                             model.connected = Setup.connected
                         }
@@ -1604,31 +1608,31 @@ struct GeneralTab: View {
                 }
                 if !model.connected {
                     Text(model.connectFailed
-                         ? "~/.claude/settings.json ließ sich nicht lesen oder schreiben. Trag die Hooks von Hand ein (siehe README)."
-                         : "Trägt Hooks und Statuszeile in ~/.claude/settings.json ein. Eine vorhandene Statuszeile wird ersetzt, eine Sicherung liegt daneben. Laufende Sitzungen neu starten.")
+                         ? L("~/.claude/settings.json ließ sich nicht lesen oder schreiben. Trag die Hooks von Hand ein (siehe README).", "Couldn't read or write ~/.claude/settings.json. Add the hooks by hand (see README).")
+                         : L("Trägt Hooks und Statuszeile in ~/.claude/settings.json ein. Eine vorhandene Statuszeile wird ersetzt, eine Sicherung liegt daneben. Laufende Sitzungen neu starten.", "Adds hooks and the status line to ~/.claude/settings.json. An existing status line is replaced; a backup is saved next to it. Restart running sessions."))
                         .font(.callout).foregroundStyle(model.connectFailed ? .red : .secondary)
                 }
             }
             Section("Touch Bar") {
-                Toggle("Nur einblenden, wenn ein Terminal vorne ist", isOn: $onlyInTerminal)
-                Text("Wisch über die Leiste, um sie auf die Mini-Leiste zu verkleinern. Ein Tipp auf den Claude-Knopf holt sie zurück.")
+                Toggle(L("Nur einblenden, wenn ein Terminal vorne ist", "Only show when a terminal is in front"), isOn: $onlyInTerminal)
+                Text(L("Wisch über die Leiste, um sie auf die Mini-Leiste zu verkleinern. Ein Tipp auf den Claude-Knopf holt sie zurück.", "Swipe across the bar to shrink it to the mini bar. Tap the Claude button to bring it back."))
                     .font(.callout).foregroundStyle(.secondary)
             }
-            Section("Wenn Claude fertig ist") {
-                Toggle("Mitteilung zeigen", isOn: $notifyDone)
-                Toggle("Ton abspielen", isOn: $soundDone)
+            Section(L("Wenn Claude fertig ist", "When Claude is done")) {
+                Toggle(L("Mitteilung zeigen", "Show notification"), isOn: $notifyDone)
+                Toggle(L("Ton abspielen", "Play sound"), isOn: $soundDone)
             }
             Section("System") {
-                Toggle("Beim Login starten", isOn: $model.login)
+                Toggle(L("Beim Login starten", "Open at login"), isOn: $model.login)
                     .onChange(of: model.login) { _, on in
                         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
                         catch { model.login = SMAppService.mainApp.status == .enabled }
                     }
-                LabeledContent("Tasten senden") {
+                LabeledContent(L("Tasten senden", "Send keys")) {
                     if model.trusted {
-                        Label("Erlaubt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label(L("Erlaubt", "Allowed"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("In Bedienungshilfen erlauben…") {
+                        Button(L("In Bedienungshilfen erlauben…", "Allow in Accessibility…")) {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                         }
                     }
@@ -1648,10 +1652,10 @@ struct ProjectTab: View {
         let list = model.projects()
         VStack(alignment: .leading, spacing: 12) {
             if list.isEmpty {
-                ContentUnavailableView("Kein Projekt aktiv", systemImage: "folder",
-                    description: Text("Starte claude in einem Projektordner. Dann kannst du hier Befehle nur für dieses Projekt anlegen."))
+                ContentUnavailableView(L("Kein Projekt aktiv", "No active project"), systemImage: "folder",
+                    description: Text(L("Starte claude in einem Projektordner. Dann kannst du hier Befehle nur für dieses Projekt anlegen.", "Start claude in a project folder. Then you can add commands for that project only.")))
             } else {
-                Picker("Projekt", selection: $model.selectedProject) {
+                Picker(L("Projekt", "Project"), selection: $model.selectedProject) {
                     ForEach(list, id: \.self) { Text(($0 as NSString).lastPathComponent).tag($0) }
                 }
                 .frame(maxWidth: 320)
@@ -1670,11 +1674,11 @@ struct CommandList: View {
         VStack(alignment: .leading, spacing: 8) {
             if store.items.isEmpty {
                 ContentUnavailableView {
-                    Label("Noch keine Befehle", systemImage: "square.grid.2x2")
+                    Label(L("Noch keine Befehle", "No commands yet"), systemImage: "square.grid.2x2")
                 } description: {
                     Text(hint)
                 } actions: {
-                    Button("Befehl hinzufügen") { add() }
+                    Button(L("Befehl hinzufügen", "Add command")) { add() }
                 }
             } else {
                 List(selection: $store.selection) {
@@ -1684,11 +1688,11 @@ struct CommandList: View {
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
                 HStack(spacing: 4) {
                     Button { add() } label: { Image(systemName: "plus") }
-                        .help("Befehl hinzufügen")
+                        .help(L("Befehl hinzufügen", "Add command"))
                     Button { remove() } label: { Image(systemName: "minus") }
                         .disabled(store.selection == nil)
-                        .help("Ausgewählten Befehl löschen")
-                    Text(hint + " Ziehen zum Sortieren.")
+                        .help(L("Ausgewählten Befehl löschen", "Delete selected command"))
+                    Text(hint + L(" Ziehen zum Sortieren.", " Drag to reorder."))
                         .font(.callout).foregroundStyle(.secondary)
                         .padding(.leading, 8)
                 }
@@ -1699,7 +1703,7 @@ struct CommandList: View {
 
     func add() {
         var c = EditableCommand()
-        c.title = "Neu"
+        c.title = L("Neu", "New")
         store.items.append(c)
         store.selection = c.id
     }
@@ -1720,7 +1724,7 @@ struct CommandRow: View {
                     Button { item.symbol = name } label: { Label(name, systemImage: name) }
                 }
                 Divider()
-                Button("Ohne Symbol") { item.symbol = "" }
+                Button(L("Ohne Symbol", "No symbol")) { item.symbol = "" }
             } label: {
                 Image(systemName: item.symbol.isEmpty ? "circle.dashed" : item.symbol)
                     .frame(width: 18)
@@ -1728,7 +1732,7 @@ struct CommandRow: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Symbol wählen")
+            .help(L("Symbol wählen", "Choose symbol"))
 
             TextField("Name", text: $item.title)
                 .textFieldStyle(.roundedBorder)
@@ -1736,18 +1740,18 @@ struct CommandRow: View {
 
             Picker("", selection: $item.kind) {
                 Text("Text").tag(EditableCommand.Kind.text)
-                Text("Taste").tag(EditableCommand.Kind.key)
+                Text(L("Taste", "Key")).tag(EditableCommand.Kind.key)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(width: 110)
 
             if item.kind == .text {
-                TextField("Was getippt wird, z. B. /compact", text: $item.text)
+                TextField(L("Was getippt wird, z. B. /compact", "What gets typed, e.g. /compact"), text: $item.text)
                     .textFieldStyle(.roundedBorder)
                 Toggle("Enter", isOn: $item.enter)
                     .toggleStyle(.checkbox)
-                    .help("Nach dem Tippen Enter drücken (abschicken)")
+                    .help(L("Nach dem Tippen Enter drücken (abschicken)", "Press Enter after typing (send)"))
             } else {
                 Picker("", selection: $item.key) {
                     ForEach(keyChoices, id: \.id) { Text($0.label).tag($0.id) }
