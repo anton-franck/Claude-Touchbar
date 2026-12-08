@@ -1,0 +1,17 @@
+[
+  {
+    "title" : "Weiter",
+    "symbol" : "play.fill",
+    "text" : "weiter\n"
+  },
+  {
+    "title" : "Kompakt",
+    "symbol" : "arrow.down.right.and.arrow.up.left",
+    "text" : "/compact\n"
+  },
+  {
+    "title" : "Neu",
+    "symbol" : "square.and.pencil",
+    "text" : "/clear\n"
+  }
+]
